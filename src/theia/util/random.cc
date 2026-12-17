@@ -35,7 +35,6 @@
 #include "theia/util/random.h"
 
 #include <glog/logging.h>
-#include <chrono>  // NOLINT
 #include <random>
 
 #include "theia/util/util.h"
@@ -51,10 +50,10 @@ static std::mt19937 util_generator;
 
 }  // namespace
 
+// A fixed seed rather than the clock, so that runs are reproducible. Many places
+// make a default generator (matching, 1DSfM filtering, RANSAC samplers).
 RandomNumberGenerator::RandomNumberGenerator() {
-  const unsigned seed =
-      std::chrono::system_clock::now().time_since_epoch().count();
-  util_generator.seed(seed);
+  util_generator.seed(std::mt19937::default_seed);
 }
 
 RandomNumberGenerator::RandomNumberGenerator(const unsigned seed) {
