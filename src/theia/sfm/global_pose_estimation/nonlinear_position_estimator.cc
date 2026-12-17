@@ -133,8 +133,9 @@ bool NonlinearPositionEstimator::EstimatePositions(
 
   // Set the solver options.
   ceres::Solver::Summary summary;
-  // With more than one thread Ceres adds costs in a varying order, so results
-  // vary slightly between runs. Use one thread for reproducible results.
+  // The number of threads is set by the caller. With more than one, Ceres adds
+  // up the costs in a varying order, so the results vary slightly between runs.
+  // The caller should use one thread for reproducible results.
   solver_options_.num_threads = options_.num_threads;
   solver_options_.max_num_iterations = options_.max_num_iterations;
 

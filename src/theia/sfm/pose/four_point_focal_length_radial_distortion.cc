@@ -140,8 +140,9 @@ bool FourPointsPoseFocalLengthRadialDistortion(
   N.fill(0.0);
   N.leftCols<3>() = Q.rightCols<3>();
 
-  // this random rotation is supposed to make the solver more stable. A local
-  // generator, as this may run in several threads at once.
+  // A random rotation is supposed to make the solver more stable. The generator
+  // is local, not static, as this function may run in several threads at once.
+  // It always uses the same seed, so the result is reproducible.
   RandomNumberGenerator random_number_gen(42);
   Vector3d rot_vec(random_number_gen.RandDouble(-0.5, 0.5),
                    random_number_gen.RandDouble(-0.5, 0.5),

@@ -104,13 +104,12 @@ void FeatureMatcher::SetImagePairsToMatch(
 
 void FeatureMatcher::MatchImages() {
   // If SetImagePairsToMatch has not been called, match all image-to-image
-  // pairs.
-  // Images are added as their features are extracted, in parallel, so sort them
-  // to make the pairs the same in every run.
+  // pairs. The images are added as their features are extracted, in parallel,
+  // so sort them once all are added, so the pairs and the order of the images
+  // in each pair are the same in every run.
   if (pairs_to_match_.empty()) {
-    std::vector<std::string> image_names = image_names_;
-    std::sort(image_names.begin(), image_names.end());
-    SelectAllPairs(image_names, &pairs_to_match_);
+    std::sort(image_names_.begin(), image_names_.end());
+    SelectAllPairs(image_names_, &pairs_to_match_);
   }
 
   // Add workers for matching. It is more efficient to let each thread compute
@@ -220,8 +219,9 @@ bool FeatureMatcher::GeometricVerification(
   }
 
   // Pairs are verified in parallel. Give each pair its own random generator,
-  // seeded from the shared one and the image names, so the result does not depend
-  // on which thread verifies the pair.
+  // seeded from the shared one and the image names, so the result does not
+  // depend on which thread verifies the pair. It goes in a copy of the options,
+  // as options_ is shared with the threads verifying other pairs.
   TwoViewMatchGeometricVerification::Options verification_options =
       options_.geometric_verification_options;
   auto& rng = verification_options.estimate_twoview_info_options.rng;

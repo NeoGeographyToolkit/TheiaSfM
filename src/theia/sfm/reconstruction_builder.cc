@@ -302,9 +302,9 @@ bool ReconstructionBuilder::ExtractAndMatchFeatures() {
   //
   ///////////////////////////////////
 
-  // Add the matches to the view graph and reconstruction.
-  // Sorted, as the database may list the matches in any order, and the order
-  // determines the track ids.
+  // Add the matches to the view graph and reconstruction. Sort the image pairs
+  // first, as the database may list them in any order, and the order in which
+  // they are added determines the track ids.
   auto match_keys = features_and_matches_database_->ImageNamesOfMatches();
   std::sort(match_keys.begin(), match_keys.end());
   for (const auto& match_key : match_keys) {

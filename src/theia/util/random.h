@@ -42,10 +42,11 @@
 
 namespace theia {
 
-// A wrapper around the c++11 random generator utilities, with its own stream, so
-// results are reproducible. A generator must not be shared across threads. In a
-// parallel loop, give each task its own generator made from a base seed and a task
-// id, so the task draws the same numbers in every run, whichever thread runs it.
+// A wrapper around the C++ standard random number utilities. Each generator has
+// its own stream, so results are reproducible. A generator must not be shared
+// across threads. In a parallel loop, give each task its own generator, made
+// from a base seed and a task id, so the task draws the same numbers in every
+// run, whichever thread runs it.
 class RandomNumberGenerator {
  public:
   // Creates the random number generator with a fixed default seed.

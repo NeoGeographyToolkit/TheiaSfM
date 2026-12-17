@@ -41,7 +41,7 @@
 
 namespace theia {
 
-// A fixed seed rather than the clock, so that runs are reproducible.
+// Use a fixed seed, so that runs are reproducible.
 RandomNumberGenerator::RandomNumberGenerator() {
   Seed(std::mt19937::default_seed);
 }
@@ -125,13 +125,18 @@ Eigen::Vector4d RandomNumberGenerator::RandVector4d() {
   return RandVector4d(-1.0, 1.0);
 }
 
+// Make a number from the two names, the same on every platform and in every
+// run, which std::hash does not guarantee. This is the standard FNV-1a hash,
+// with a zero byte between the names, so ("ab", "c") and ("a", "bc") differ.
 uint64_t TaskIdFromNames(const std::string& name1, const std::string& name2) {
-  // FNV-1a, with a zero byte between the names.
-  uint64_t hash = 14695981039346656037ull;
+  // The FNV-1a 64-bit offset basis and prime.
+  const uint64_t kOffsetBasis = 14695981039346656037ull;
+  const uint64_t kPrime = 1099511628211ull;
+  uint64_t hash = kOffsetBasis;
   const std::string key = name1 + std::string(1, '\0') + name2;
   for (const unsigned char c : key) {
     hash ^= c;
-    hash *= 1099511628211ull;
+    hash *= kPrime;
   }
   return hash;
 }

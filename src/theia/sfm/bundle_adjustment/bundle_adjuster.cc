@@ -62,8 +62,9 @@ void SetSolverOptions(const BundleAdjustmentOptions& options,
       options.visibility_clustering_type;
   solver_options->logging_type =
       options.verbose ? ceres::PER_MINIMIZER_ITERATION : ceres::SILENT;
-  // With more than one thread Ceres adds costs in a varying order, so results
-  // vary slightly between runs. Use one thread for reproducible results.
+  // The number of threads is set by the caller. With more than one, Ceres adds
+  // up the costs in a varying order, so the results vary slightly between runs.
+  // The caller should use one thread for reproducible results.
   solver_options->num_threads = options.num_threads;
   solver_options->max_num_iterations = options.max_num_iterations;
   solver_options->max_solver_time_in_seconds =
@@ -182,6 +183,9 @@ void BundleAdjuster::AddTrack(const TrackId track_id) {
 }
 
 BundleAdjustmentSummary BundleAdjuster::Optimize() {
+  // Build the problem now that all views and tracks are added, on one buffer
+  // holding all parameters. It is sized once, so the pointers Ceres keeps stay
+  // valid.
   BuildProblem();
 
   // Set extrinsics parameterization of the camera poses. This will set

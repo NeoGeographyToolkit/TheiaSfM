@@ -60,8 +60,9 @@ void SetSolverOptions(const BundleAdjustmentOptions& options,
   solver_options->linear_solver_type = ceres::DENSE_SCHUR;
   solver_options->visibility_clustering_type = ceres::CANONICAL_VIEWS;
   solver_options->logging_type = ceres::SILENT;
-  // With more than one thread Ceres adds costs in a varying order, so results
-  // vary slightly between runs. Use one thread for reproducible results.
+  // The number of threads is set by the caller. With more than one, Ceres adds
+  // up the costs in a varying order, so the results vary slightly between runs.
+  // The caller should use one thread for reproducible results.
   solver_options->num_threads = options.num_threads;
   solver_options->max_num_iterations = 200;
   // Solver options takes ownership of the ordering so that we can order the BA

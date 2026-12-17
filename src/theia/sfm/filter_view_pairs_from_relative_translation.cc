@@ -237,7 +237,8 @@ void TranslationFilteringIteration(
             << " and a projection of " << projection_weight_of_edge << " from "
             << FindOrDieNoPrint(relative_translations, edge.first).transpose();
     // If the ordering is inconsistent, add the absolute value of the bad weight
-    // to the aggregate bad weight.
+    // to this iteration's weight of the edge. This is this iteration's own copy
+    // of the weights, so no lock is needed.
     if ((ordering_diff < 0 && projection_weight_of_edge > 0) ||
         (ordering_diff > 0 && projection_weight_of_edge < 0)) {
       edge.second += std::abs(projection_weight_of_edge);
@@ -289,6 +290,9 @@ void FilterViewPairsFromRelativeTranslation(
   }
   // Wait for tasks to finish.
   pool.reset(nullptr);
+
+  // After all iterations finish, accumulate their edge weights, in iteration
+  // order, so the sums are the same in every run.
   for (const auto& weights : iteration_weights) {
     for (const auto& edge : weights)
       bad_edge_weight[edge.first] += edge.second;
