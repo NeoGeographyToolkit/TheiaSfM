@@ -38,8 +38,9 @@
 #include <Eigen/Core>
 #include <Eigen/Geometry>
 #include <memory>
-#include <mutex>  // NOLINT
+#include <random>
 #include <unordered_map>
+#include <vector>
 
 #include "theia/math/util.h"
 #include "theia/util/hash.h"
@@ -194,30 +195,24 @@ void ComputeMeanVariance(
   *variance /= static_cast<double>(relative_translations.size() - 1);
 }
 
-// Performs a single iterations of the translation filtering. This method is
-// thread-safe.
+// Performs a single iteration of the translation filtering. This method is
+// thread-safe. It uses its own random generator, made from the base seed and the
+// iteration index, and writes the bad weight of each edge for this iteration only,
+// so the result does not depend on the thread or the order the iterations run in.
 void TranslationFilteringIteration(
     const std::unordered_map<ViewIdPair, Vector3d>& relative_translations,
     const Vector3d& direction_mean,
     const Vector3d& direction_variance,
-    const std::shared_ptr<RandomNumberGenerator>& rng,
-    std::mutex* mutex,
+    const unsigned seed,
+    const int iteration,
     std::unordered_map<ViewIdPair, double>* bad_edge_weight) {
-  // Create the random number generator within each thread. If the random number
-  // generator is not supplied then create a new one within each thread.
-  std::shared_ptr<RandomNumberGenerator> local_rng;
-  if (rng.get() == nullptr) {
-    local_rng = std::make_shared<RandomNumberGenerator>();
-  } else {
-    local_rng = rng;
-  }
+  RandomNumberGenerator rng(seed, iteration);
 
   // Get a random vector to project all relative translations on to.
   const Vector3d random_axis =
-      Vector3d(
-          local_rng->RandGaussian(direction_mean[0], direction_variance[0]),
-          local_rng->RandGaussian(direction_mean[1], direction_variance[1]),
-          local_rng->RandGaussian(direction_mean[2], direction_variance[2]))
+      Vector3d(rng.RandGaussian(direction_mean[0], direction_variance[0]),
+               rng.RandGaussian(direction_mean[1], direction_variance[1]),
+               rng.RandGaussian(direction_mean[2], direction_variance[2]))
           .normalized();
 
   // Project all vectors.
@@ -245,7 +240,6 @@ void TranslationFilteringIteration(
     // to the aggregate bad weight.
     if ((ordering_diff < 0 && projection_weight_of_edge > 0) ||
         (ordering_diff > 0 && projection_weight_of_edge < 0)) {
-      std::lock_guard<std::mutex> lock(*mutex);
       edge.second += std::abs(projection_weight_of_edge);
     }
   }
@@ -276,19 +270,28 @@ void FilterViewPairsFromRelativeTranslation(
                       &translation_mean,
                       &translation_variance);
 
+  // Each iteration fills its own copy of the edge weights. These are summed in
+  // iteration order after all finish.
+  const unsigned seed = options.rng ? options.rng->GetSeed()
+                                    : std::mt19937::default_seed;
+  std::vector<std::unordered_map<ViewIdPair, double>> iteration_weights(
+      options.num_iterations, bad_edge_weight);
   std::unique_ptr<ThreadPool> pool(new ThreadPool(options.num_threads));
-  std::mutex mutex;
   for (int i = 0; i < options.num_iterations; i++) {
     pool->Add(TranslationFilteringIteration,
               rotated_translations,
               translation_mean,
               translation_variance,
-              options.rng,
-              &mutex,
-              &bad_edge_weight);
+              seed,
+              i,
+              &iteration_weights[i]);
   }
   // Wait for tasks to finish.
   pool.reset(nullptr);
+  for (const auto& weights : iteration_weights) {
+    for (const auto& edge : weights)
+      bad_edge_weight[edge.first] += edge.second;
+  }
 
   // Remove all the bad edges.
   const double max_aggregated_projection_tolerance =

@@ -40,53 +40,57 @@
 #include "theia/util/util.h"
 
 namespace theia {
-namespace {
 
-#ifdef THEIA_HAS_THREAD_LOCAL_KEYWORD
-thread_local std::mt19937 util_generator;
-#else
-static std::mt19937 util_generator;
-#endif  // THEIA_HAS_THREAD_LOCAL_KEYWORD
-
-}  // namespace
-
-// A fixed seed rather than the clock, so that runs are reproducible. Many places
-// make a default generator (matching, 1DSfM filtering, RANSAC samplers).
+// A fixed seed rather than the clock, so that runs are reproducible.
 RandomNumberGenerator::RandomNumberGenerator() {
-  util_generator.seed(std::mt19937::default_seed);
+  Seed(std::mt19937::default_seed);
 }
 
 RandomNumberGenerator::RandomNumberGenerator(const unsigned seed) {
-  util_generator.seed(seed);
+  Seed(seed);
+}
+
+RandomNumberGenerator::RandomNumberGenerator(const unsigned seed,
+                                             const uint64_t task_id) {
+  seed_ = seed;
+  std::seed_seq seq{seed,
+                    static_cast<unsigned>(task_id & 0xffffffffu),
+                    static_cast<unsigned>(task_id >> 32)};
+  generator_.seed(seq);
 }
 
 void RandomNumberGenerator::Seed(const unsigned seed) {
-  util_generator.seed(seed);
+  seed_ = seed;
+  generator_.seed(seed);
+}
+
+unsigned RandomNumberGenerator::GetSeed() const {
+  return seed_;
 }
 
 // Get a random double between lower and upper (inclusive).
 double RandomNumberGenerator::RandDouble(const double lower,
                                          const double upper) {
   std::uniform_real_distribution<double> distribution(lower, upper);
-  return distribution(util_generator);
+  return distribution(generator_);
 }
 
 float RandomNumberGenerator::RandFloat(const float lower, const float upper) {
   std::uniform_real_distribution<float> distribution(lower, upper);
-  return distribution(util_generator);
+  return distribution(generator_);
 }
 
 // Get a random int between lower and upper (inclusive).
 int RandomNumberGenerator::RandInt(const int lower, const int upper) {
   std::uniform_int_distribution<int> distribution(lower, upper);
-  return distribution(util_generator);
+  return distribution(generator_);
 }
 
 // Gaussian Distribution with the corresponding mean and std dev.
 double RandomNumberGenerator::RandGaussian(const double mean,
                                            const double std_dev) {
   std::normal_distribution<double> distribution(mean, std_dev);
-  return distribution(util_generator);
+  return distribution(generator_);
 }
 
 Eigen::Vector2d RandomNumberGenerator::RandVector2d(const double min,
@@ -119,6 +123,17 @@ Eigen::Vector4d RandomNumberGenerator::RandVector4d(const double min,
 
 Eigen::Vector4d RandomNumberGenerator::RandVector4d() {
   return RandVector4d(-1.0, 1.0);
+}
+
+uint64_t TaskIdFromNames(const std::string& name1, const std::string& name2) {
+  // FNV-1a, with a zero byte between the names.
+  uint64_t hash = 14695981039346656037ull;
+  const std::string key = name1 + std::string(1, '\0') + name2;
+  for (const unsigned char c : key) {
+    hash ^= c;
+    hash *= 1099511628211ull;
+  }
+  return hash;
 }
 
 }  // namespace theia

@@ -55,6 +55,7 @@
 #include "theia/sfm/two_view_match_geometric_verification.h"
 
 #include "theia/util/map_util.h"
+#include "theia/util/random.h"
 #include "theia/util/threadpool.h"
 #include "theia/util/util.h"
 
@@ -104,8 +105,12 @@ void FeatureMatcher::SetImagePairsToMatch(
 void FeatureMatcher::MatchImages() {
   // If SetImagePairsToMatch has not been called, match all image-to-image
   // pairs.
+  // Images are added as their features are extracted, in parallel, so sort them
+  // to make the pairs the same in every run.
   if (pairs_to_match_.empty()) {
-    SelectAllPairs(image_names_, &pairs_to_match_);
+    std::vector<std::string> image_names = image_names_;
+    std::sort(image_names.begin(), image_names.end());
+    SelectAllPairs(image_names, &pairs_to_match_);
   }
 
   // Add workers for matching. It is more efficient to let each thread compute
@@ -214,8 +219,19 @@ bool FeatureMatcher::GeometricVerification(
         features2.image_name);
   }
 
+  // Pairs are verified in parallel. Give each pair its own random generator,
+  // seeded from the shared one and the image names, so the result does not depend
+  // on which thread verifies the pair.
+  TwoViewMatchGeometricVerification::Options verification_options =
+      options_.geometric_verification_options;
+  auto& rng = verification_options.estimate_twoview_info_options.rng;
+  if (rng != nullptr)
+    rng = std::make_shared<RandomNumberGenerator>(
+        rng->GetSeed(),
+        TaskIdFromNames(features1.image_name, features2.image_name));
+
   TwoViewMatchGeometricVerification geometric_verification(
-      options_.geometric_verification_options,
+      verification_options,
       intrinsics1,
       intrinsics2,
       features1,

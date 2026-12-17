@@ -45,6 +45,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <limits>
 #include <memory>
 #include <random>
 #include <vector>
@@ -630,9 +631,9 @@ bool EvsacSampler<Datum>::Initialize(const int num_datapoints) {
   CHECK_GT(this->sorted_distances_.rows(), 0);
   CHECK_GT(this->sorted_distances_.cols(), 0);
 
-  // Initialize RNG.
-  std::random_device rd;
-  rng_.seed(rd());
+  // Seed the generator from the sampler's random generator, so runs are
+  // reproducible.
+  rng_.seed(Sampler::rng_->RandInt(0, std::numeric_limits<int>::max()));
 
   // Calculate Mixture model.
   std::vector<float> probabilities;

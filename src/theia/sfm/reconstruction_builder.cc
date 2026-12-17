@@ -35,6 +35,7 @@
 #include "theia/sfm/reconstruction_builder.h"
 
 #include <glog/logging.h>
+#include <algorithm>
 #include <memory>
 #include <string>
 #include <vector>
@@ -302,8 +303,10 @@ bool ReconstructionBuilder::ExtractAndMatchFeatures() {
   ///////////////////////////////////
 
   // Add the matches to the view graph and reconstruction.
-  const auto& match_keys =
-      features_and_matches_database_->ImageNamesOfMatches();
+  // Sorted, as the database may list the matches in any order, and the order
+  // determines the track ids.
+  auto match_keys = features_and_matches_database_->ImageNamesOfMatches();
+  std::sort(match_keys.begin(), match_keys.end());
   for (const auto& match_key : match_keys) {
     const ImagePairMatch& match =
         features_and_matches_database_->GetImagePairMatch(match_key.first,

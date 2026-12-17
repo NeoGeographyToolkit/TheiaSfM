@@ -60,7 +60,9 @@ void SetSolverOptions(const BundleAdjustmentOptions& options,
   solver_options->linear_solver_type = ceres::DENSE_SCHUR;
   solver_options->visibility_clustering_type = ceres::CANONICAL_VIEWS;
   solver_options->logging_type = ceres::SILENT;
-  solver_options->num_threads = options.num_threads;
+  // Ceres with several threads adds up costs in a varying order, so results
+  // differ from run to run. Use one thread, for reproducible results.
+  solver_options->num_threads = 1;
   solver_options->max_num_iterations = 200;
   // Solver options takes ownership of the ordering so that we can order the BA
   // problem by points and cameras.

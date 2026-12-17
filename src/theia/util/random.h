@@ -36,23 +36,33 @@
 #define THEIA_UTIL_RANDOM_H_
 
 #include <Eigen/Core>
+#include <cstdint>
 #include <random>
+#include <string>
 
 namespace theia {
 
-// A wrapper around the c++11 random generator utilities. This allows for a
-// thread-safe random number generator that may be easily instantiated and
-// passed around as an object.
+// A wrapper around the c++11 random generator utilities, with its own stream, so
+// results are reproducible. A generator must not be shared across threads. In a
+// parallel loop, give each task its own generator made from a base seed and a task
+// id, so the task draws the same numbers in every run, whichever thread runs it.
 class RandomNumberGenerator {
  public:
-  // Creates the random number generator using the current time as the seed.
+  // Creates the random number generator with a fixed default seed.
   RandomNumberGenerator();
 
   // Creates the random number generator using the given seed.
   explicit RandomNumberGenerator(const unsigned seed);
 
+  // Creates the generator for one task of a parallel loop, from a base seed and a
+  // task id. Different task ids give independent streams.
+  RandomNumberGenerator(const unsigned seed, const uint64_t task_id);
+
   // Seeds the random number generator with the given value.
   void Seed(const unsigned seed);
+
+  // The seed the generator was created with or last seeded with.
+  unsigned GetSeed() const;
 
   // Get a random double between lower and upper (inclusive).
   double RandDouble(const double lower, const double upper);
@@ -95,7 +105,14 @@ class RandomNumberGenerator {
     }
   }
 
+ private:
+  std::mt19937 generator_;
+  unsigned seed_;
 };
+
+// A task id for a pair of names (e.g., two images), the same on every platform and
+// in every run. Use with the task constructor above.
+uint64_t TaskIdFromNames(const std::string& name1, const std::string& name2);
 
 }  // namespace theia
 

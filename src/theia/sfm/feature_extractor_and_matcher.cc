@@ -361,8 +361,10 @@ void FeatureExtractorAndMatcher::
   CHECK(global_image_descriptor_extractor_->Train());
 
   // Get the image filename without the directory.
-  const std::vector<std::string> image_names =
+  // Sorted, as the database may list the images in any order.
+  std::vector<std::string> image_names =
       features_and_matches_database_->ImageNamesOfFeatures();
+  std::sort(image_names.begin(), image_names.end());
 
   // Extract global image descriptors.
   std::vector<Eigen::VectorXf> global_descriptors;
