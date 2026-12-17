@@ -270,8 +270,9 @@ void FilterViewPairsFromRelativeTranslation(
                       &translation_mean,
                       &translation_variance);
 
-  // Each iteration fills its own copy of the edge weights. These are summed in
-  // iteration order after all finish.
+  // Each iteration fills its own copy of the weights, so no lock is needed.
+  // These are summed in iteration order after all finish. A shared sum under a
+  // lock would add them in the order threads finish, which varies run to run.
   const unsigned seed = options.rng ? options.rng->GetSeed()
                                     : std::mt19937::default_seed;
   std::vector<std::unordered_map<ViewIdPair, double>> iteration_weights(

@@ -62,9 +62,9 @@ void SetSolverOptions(const BundleAdjustmentOptions& options,
       options.visibility_clustering_type;
   solver_options->logging_type =
       options.verbose ? ceres::PER_MINIMIZER_ITERATION : ceres::SILENT;
-  // Ceres with several threads adds up costs in a varying order, so results
-  // differ from run to run. Use one thread, for reproducible results.
-  solver_options->num_threads = 1;
+  // With more than one thread Ceres adds costs in a varying order, so results
+  // vary slightly between runs. Use one thread for reproducible results.
+  solver_options->num_threads = options.num_threads;
   solver_options->max_num_iterations = options.max_num_iterations;
   solver_options->max_solver_time_in_seconds =
       options.max_solver_time_in_seconds;

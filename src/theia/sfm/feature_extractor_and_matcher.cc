@@ -318,16 +318,6 @@ void FeatureExtractorAndMatcher::ProcessImage(const int i) {
     features_and_matches_database_->PutFeatures(image_filename, features);
   }
 
-  // Add the descriptors to the global image descriptor extractor for training
-  // if using a global image descriptor extractor.
-  if (options_.select_image_pairs_with_global_image_descriptor_matching) {
-    const KeypointsAndDescriptors& features =
-        features_and_matches_database_->GetFeatures(image_filename);
-    CHECK_GT(features.descriptors.size(), 0);
-    global_image_descriptor_extractor_->AddFeaturesForTraining(
-        features.descriptors);
-  }
-
   // Add the image to the matcher.
   std::lock_guard<std::mutex> lock(matcher_mutex_);
   matcher_->AddImage(image_filename);
@@ -356,15 +346,25 @@ void FeatureExtractorAndMatcher::ExtractGlobalDesriptors(
 
 void FeatureExtractorAndMatcher::
     SelectImagePairsWithGlobalDescriptorMatching() {
-  // Train the global descriptor extractor based on the input features.
-  VLOG(2) << "Training global image descriptor...";
-  CHECK(global_image_descriptor_extractor_->Train());
-
   // Get the image filename without the directory.
   // Sorted, as the database may list the images in any order.
   std::vector<std::string> image_names =
       features_and_matches_database_->ImageNamesOfFeatures();
   std::sort(image_names.begin(), image_names.end());
+
+  // Add the descriptors for training in image order, in one thread. The
+  // training sampler is not thread-safe, and the sample depends on the order.
+  for (const std::string& image_name : image_names) {
+    const KeypointsAndDescriptors& features =
+        features_and_matches_database_->GetFeatures(image_name);
+    CHECK_GT(features.descriptors.size(), 0);
+    global_image_descriptor_extractor_->AddFeaturesForTraining(
+        features.descriptors);
+  }
+
+  // Train the global descriptor extractor based on the input features.
+  VLOG(2) << "Training global image descriptor...";
+  CHECK(global_image_descriptor_extractor_->Train());
 
   // Extract global image descriptors.
   std::vector<Eigen::VectorXf> global_descriptors;
