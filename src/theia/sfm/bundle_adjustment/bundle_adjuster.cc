@@ -182,6 +182,8 @@ void BundleAdjuster::AddTrack(const TrackId track_id) {
 }
 
 BundleAdjustmentSummary BundleAdjuster::Optimize() {
+  BuildProblem();
+
   // Set extrinsics parameterization of the camera poses. This will set
   // orientation and/or positions as constant if desired.
   SetCameraExtrinsicsParameterization();
@@ -206,6 +208,12 @@ BundleAdjustmentSummary BundleAdjuster::Optimize() {
   ceres::Solver::Summary solver_summary;
   ceres::Solve(solver_options_, problem_.get(), &solver_summary);
   LOG_IF(INFO, options_.verbose) << solver_summary.FullReport();
+
+  // Copy the optimized parameters back to the reconstruction.
+  for (const auto& block : param_blocks_) {
+    const double* buffer_param = &param_buffer_[param_offset_[block.first]];
+    std::copy(buffer_param, buffer_param + block.second, block.first);
+  }
 
   // Set the BundleAdjustmentSummary.
   BundleAdjustmentSummary summary;
@@ -258,12 +266,12 @@ void BundleAdjuster::SetCameraIntrinsicsParameterization() {
     // Set the constant parameters if any are requested.
     if (constant_intrinsics.size() == camera_intrinsics->NumParameters()) {
       problem_->SetParameterBlockConstant(
-          camera_intrinsics->mutable_parameters());
+          Param(camera_intrinsics->mutable_parameters()));
     } else if (constant_intrinsics.size() > 0) {
       ceres::SubsetManifold* subset_parameterization =
           new ceres::SubsetManifold(camera_intrinsics->NumParameters(),
                                             constant_intrinsics);
-      problem_->SetManifold(camera_intrinsics->mutable_parameters(),
+      problem_->SetManifold(Param(camera_intrinsics->mutable_parameters()),
                                     subset_parameterization);
     }
   }
@@ -284,7 +292,7 @@ void BundleAdjuster::SetCameraIntrinsicsParameterization() {
 
     // Set the intrinsics to be constant.
     problem_->SetParameterBlockConstant(
-        camera_intrinsics->mutable_parameters());
+        Param(camera_intrinsics->mutable_parameters()));
   }
 }
 
@@ -305,20 +313,22 @@ BundleAdjuster::GetIntrinsicsForCameraIntrinsicsGroup(
 
 void BundleAdjuster::SetCameraExtrinsicsConstant(const ViewId view_id) {
   View* view = reconstruction_->MutableView(view_id);
-  Camera* camera = view->MutableCamera();
-  problem_->SetParameterBlockConstant(camera->mutable_extrinsics());
+  double* extrinsics = view->MutableCamera()->mutable_extrinsics();
+  Defer([this, extrinsics]() {
+    problem_->SetParameterBlockConstant(Param(extrinsics));
+  });
 }
 
 void BundleAdjuster::SetCameraPositionConstant(const ViewId view_id) {
   static const std::vector<int> position_parameters = {
       Camera::POSITION + 0, Camera::POSITION + 1, Camera::POSITION + 2};
-  ceres::SubsetManifold* subset_parameterization =
-      new ceres::SubsetManifold(Camera::kExtrinsicsSize,
-                                        position_parameters);
   View* view = reconstruction_->MutableView(view_id);
-  Camera* camera = view->MutableCamera();
-  problem_->SetManifold(camera->mutable_extrinsics(),
-                                subset_parameterization);
+  double* extrinsics = view->MutableCamera()->mutable_extrinsics();
+  Defer([this, extrinsics]() {
+    problem_->SetManifold(Param(extrinsics),
+                          new ceres::SubsetManifold(Camera::kExtrinsicsSize,
+                                                    position_parameters));
+  });
 }
 
 void BundleAdjuster::SetCameraOrientationConstant(const ViewId view_id) {
@@ -326,23 +336,25 @@ void BundleAdjuster::SetCameraOrientationConstant(const ViewId view_id) {
       Camera::ORIENTATION + 0,
       Camera::ORIENTATION + 1,
       Camera::ORIENTATION + 2};
-  ceres::SubsetManifold* subset_parameterization =
-      new ceres::SubsetManifold(Camera::kExtrinsicsSize,
-                                        orientation_parameters);
   View* view = reconstruction_->MutableView(view_id);
-  Camera* camera = view->MutableCamera();
-  problem_->SetManifold(camera->mutable_extrinsics(),
-                                subset_parameterization);
+  double* extrinsics = view->MutableCamera()->mutable_extrinsics();
+  Defer([this, extrinsics]() {
+    problem_->SetManifold(Param(extrinsics),
+                          new ceres::SubsetManifold(Camera::kExtrinsicsSize,
+                                                    orientation_parameters));
+  });
 }
 
 void BundleAdjuster::SetTrackConstant(const TrackId track_id) {
-  Track* track = reconstruction_->MutableTrack(track_id);
-  problem_->SetParameterBlockConstant(track->MutablePoint()->data());
+  double* point =
+      reconstruction_->MutableTrack(track_id)->MutablePoint()->data();
+  Defer([this, point]() { problem_->SetParameterBlockConstant(Param(point)); });
 }
 
 void BundleAdjuster::SetTrackVariable(const TrackId track_id) {
-  Track* track = reconstruction_->MutableTrack(track_id);
-  problem_->SetParameterBlockVariable(track->MutablePoint()->data());
+  double* point =
+      reconstruction_->MutableTrack(track_id)->MutablePoint()->data();
+  Defer([this, point]() { problem_->SetParameterBlockVariable(Param(point)); });
 }
 
 void BundleAdjuster::SetCameraSchurGroups(const ViewId view_id) {
@@ -357,10 +369,14 @@ void BundleAdjuster::SetCameraSchurGroups(const ViewId view_id) {
   // independent set. Since the intrinsics may be shared, they are not
   // guaranteed to form an independent set and so we must use the extrinsics
   // in group 2.
-  parameter_ordering_->AddElementToGroup(camera->mutable_extrinsics(),
-                                         kExtrinsicsParameterGroup);
-  parameter_ordering_->AddElementToGroup(camera->mutable_intrinsics(),
-                                         kIntrinsicsParameterGroup);
+  double* extrinsics = camera->mutable_extrinsics();
+  double* intrinsics = camera->mutable_intrinsics();
+  Defer([this, extrinsics, intrinsics]() {
+    parameter_ordering_->AddElementToGroup(Param(extrinsics),
+                                           kExtrinsicsParameterGroup);
+    parameter_ordering_->AddElementToGroup(Param(intrinsics),
+                                           kIntrinsicsParameterGroup);
+  });
 }
 
 void BundleAdjuster::SetTrackSchurGroup(const TrackId track_id) {
@@ -368,8 +384,10 @@ void BundleAdjuster::SetTrackSchurGroup(const TrackId track_id) {
   Track* track = reconstruction_->MutableTrack(track_id);
   // Set the parameter ordering for Schur elimination. We do this after the loop
   // above so that the track is already added to the problem.
-  parameter_ordering_->AddElementToGroup(track->MutablePoint()->data(),
-                                         kTrackParameterGroup);
+  double* point = track->MutablePoint()->data();
+  Defer([this, point]() {
+    parameter_ordering_->AddElementToGroup(Param(point), kTrackParameterGroup);
+  });
 }
 
 void BundleAdjuster::AddReprojectionErrorResidual(const Feature& feature,
@@ -378,13 +396,70 @@ void BundleAdjuster::AddReprojectionErrorResidual(const Feature& feature,
   // Add the residual for the track to the problem. The shared intrinsics
   // parameter block will be set to constant after the loop if no optimized
   // cameras share the same camera intrinsics.
-  problem_->AddResidualBlock(
-      CreateReprojectionErrorCostFunction(
-          camera->GetCameraIntrinsicsModelType(), feature),
-      loss_function_.get(),
-      camera->mutable_extrinsics(),
-      camera->mutable_intrinsics(),
-      track->MutablePoint()->data());
+  ResidualRecord r;
+  r.x = feature.x();
+  r.y = feature.y();
+  r.intrinsics_type = camera->GetCameraIntrinsicsModelType();
+  r.extrinsics = camera->mutable_extrinsics();
+  r.intrinsics = camera->mutable_intrinsics();
+  r.num_intrinsics = camera->MutableCameraIntrinsics()->NumParameters();
+  r.point = track->MutablePoint()->data();
+  residuals_.push_back(r);
+}
+
+void BundleAdjuster::Defer(const std::function<void()>& op) {
+  if (problem_built_)
+    op();
+  else
+    deferred_ops_.push_back(op);
+}
+
+double* BundleAdjuster::Param(double* reconstruction_param) {
+  const auto it = param_offset_.find(reconstruction_param);
+  CHECK(it != param_offset_.end()) << "Parameter block not in the problem.";
+  return &param_buffer_[it->second];
+}
+
+void BundleAdjuster::BuildProblem() {
+  // Assign each parameter block a place in the buffer, in the order of first
+  // use by the residuals.
+  size_t buffer_size = 0;
+  auto add_block = [&](double* param, int size) {
+    if (param_offset_.find(param) != param_offset_.end())
+      return;
+    param_offset_[param] = buffer_size;
+    param_blocks_.emplace_back(param, size);
+    buffer_size += size;
+  };
+  static const int kPointSize = 4;
+  for (const ResidualRecord& r : residuals_) {
+    add_block(r.extrinsics, Camera::kExtrinsicsSize);
+    add_block(r.intrinsics, r.num_intrinsics);
+    add_block(r.point, kPointSize);
+  }
+
+  // Allocate the buffer once, so its addresses do not change, and copy in the
+  // parameters.
+  param_buffer_.resize(buffer_size);
+  for (const auto& block : param_blocks_)
+    std::copy(block.first, block.first + block.second,
+              &param_buffer_[param_offset_[block.first]]);
+
+  // Add the residuals, in the order they were recorded.
+  for (const ResidualRecord& r : residuals_)
+    problem_->AddResidualBlock(
+        CreateReprojectionErrorCostFunction(r.intrinsics_type,
+                                            Feature(r.x, r.y)),
+        loss_function_.get(),
+        Param(r.extrinsics),
+        Param(r.intrinsics),
+        Param(r.point));
+
+  // Apply the changes to the problem, in the order they were made.
+  problem_built_ = true;
+  for (const auto& op : deferred_ops_)
+    op();
+  deferred_ops_.clear();
 }
 
 }  // namespace theia

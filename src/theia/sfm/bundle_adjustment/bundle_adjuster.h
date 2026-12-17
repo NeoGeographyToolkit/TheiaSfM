@@ -37,9 +37,14 @@
 
 #include <ceres/ceres.h>
 #include <ceres/types.h>
+#include <functional>
+#include <unordered_map>
 #include <unordered_set>
+#include <utility>
+#include <vector>
 
 #include "theia/sfm/bundle_adjustment/bundle_adjustment.h"
+#include "theia/sfm/camera/camera_intrinsics_model_type.h"
 #include "theia/sfm/feature.h"
 #include "theia/sfm/types.h"
 #include "theia/util/timer.h"
@@ -100,6 +105,33 @@ class BundleAdjuster {
   virtual void AddReprojectionErrorResidual(const Feature& feature,
                                             Camera* camera,
                                             Track* track);
+
+  // Ceres orders the parameter blocks within an elimination group by their
+  // memory address, so blocks in the reconstruction, allocated at varying
+  // places, give a varying order and varying results. The problem is built in
+  // Optimize() on copies of the parameters in one buffer, in the order the
+  // residuals were added, so the order is the same in every run. Until then,
+  // the residuals are recorded and the changes to the problem are deferred.
+  void Defer(const std::function<void()>& op);
+  void BuildProblem();
+  double* Param(double* reconstruction_param);
+
+  struct ResidualRecord {
+    double x, y;
+    CameraIntrinsicsModelType intrinsics_type;
+    double* extrinsics;
+    double* intrinsics;
+    int num_intrinsics;
+    double* point;
+  };
+  std::vector<ResidualRecord> residuals_;
+  std::vector<std::function<void()>> deferred_ops_;
+  bool problem_built_ = false;
+  // The parameter buffer, and for each parameter block in the reconstruction
+  // its offset in the buffer and its size, in the order of first use.
+  std::vector<double> param_buffer_;
+  std::unordered_map<double*, size_t> param_offset_;
+  std::vector<std::pair<double*, int>> param_blocks_;
 
   const BundleAdjustmentOptions options_;
   Reconstruction* reconstruction_;
